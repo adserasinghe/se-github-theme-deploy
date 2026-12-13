@@ -2,9 +2,12 @@
 /**
  * Plugin Name: Git Theme Deploy
  * Description: Updates a theme automatically when you push to GitHub, GitLab, Bitbucket Cloud or Gitea.
- * Version: 1.2.0
+ * Version: 1.2.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
+ * Author: Aditha
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -258,7 +261,13 @@ final class GitHub_Theme_Deploy {
 
 		// 4. Swap folders, keeping one backup of the previous version.
 		$target = get_theme_root() . '/' . $s['theme'];
-		$backup = WP_CONTENT_DIR . '/upgrade/gtd-backup-' . $s['theme'];
+		// Not in wp-content/upgrade: WordPress empties that folder on every update.
+		$backups = WP_CONTENT_DIR . '/gtd-backups';
+		wp_mkdir_p( $backups );
+		if ( ! is_file( "$backups/index.php" ) ) {
+			$wp_filesystem->put_contents( "$backups/index.php", "<?php // Silence is golden.\n" );
+		}
+		$backup = "$backups/{$s['theme']}";
 		$wp_filesystem->delete( $backup, true );
 
 		if ( is_dir( $target ) && ! @rename( $target, $backup ) ) {

@@ -1,120 +1,126 @@
 # Git Theme Deploy
 
-Git Theme Deploy is a WordPress plugin that updates a theme automatically when you push to a configured Git provider. It supports GitHub, GitLab, Bitbucket Cloud, and Gitea.
+A WordPress plugin that updates your theme automatically when you push to GitHub, GitLab, Bitbucket Cloud or Gitea.
+
+## How it works
+
+1. You push to the configured branch.
+2. The service sends a webhook to your site.
+3. The plugin checks the webhook, downloads the branch as a zip and replaces the theme folder.
 
 ## Requirements
 
 - WordPress 6.0 or later
 - PHP 7.4 or later
-- A WordPress theme repository
-- Direct WordPress filesystem access with write permissions for `wp-content/themes`
-- A push webhook that can reach the WordPress site's REST API
+- WordPress must be able to write to `wp-content` directly
+- A site the Git service can reach (webhooks cannot reach `localhost`)
 
 ## Installation
 
-1. Download or clone this repository.
-2. Place the `github-theme-deploy` folder in `wp-content/plugins/`.
-3. Activate **Git Theme Deploy** in WordPress under **Plugins**.
-4. Open **Git Deploy** in the WordPress admin menu.
+1. In WordPress, go to **Plugins → Add New → Upload Plugin**.
+2. Upload `github-theme-deploy.zip` and activate it.
+3. Open **Git Deploy** in the admin sidebar.
 
-## Configuration
+To upgrade, upload the new zip and choose **Replace current with uploaded**.
 
-Configure the plugin at **Git Deploy** in the WordPress admin.
+## Put your theme in a repository
 
-| Setting | Description |
-| --- | --- |
-| Service | GitHub, GitLab, Bitbucket Cloud, or Gitea |
-| Server address | Required for Gitea. Required for self-hosted GitLab. |
-| Repository | Repository in `owner/repo` format. GitLab also supports nested groups such as `group/subgroup/repo`. |
-| Branch | The branch to deploy, such as `main` |
-| Theme folder | Destination folder name inside `wp-content/themes` |
-| Subfolder in repo | Repository subfolder containing `style.css`; leave empty when `style.css` is at the repository root |
-| Atlassian email | Bitbucket account email, required for private repositories |
-| Access token | Authentication token for a private repository |
-| GitLab signing token | Optional GitLab webhook signing token beginning with `whsec_` |
+Create an empty repository, then run this inside your theme folder:
 
-The plugin generates a webhook secret automatically. Save credentials before configuring the provider webhook.
-
-## Webhook setup
-
-Use the provider-specific instructions shown in the plugin page. The webhook endpoint is:
-
-```text
-https://your-wordpress-site.com/wp-json/gtd/v1/deploy
+```bash
+git init
+git add .
+git commit -m "First commit"
+git branch -M main
+git remote add origin REPOSITORY_URL
+git push -u origin main
 ```
 
-Use JSON content for the webhook where supported, and configure it to send push events only.
+## Settings
 
-### GitHub
+| Setting | What to enter |
+|---|---|
+| Service | GitHub, GitLab, Bitbucket Cloud or Gitea |
+| Server address | Required for Gitea. For GitLab, only if self-hosted |
+| Repository | `owner/repo` (GitLab also allows `group/subgroup/repo`) |
+| Branch | The branch to deploy, usually `main` |
+| Theme folder | Folder name inside `wp-content/themes` |
+| Subfolder in repo | Leave empty if `style.css` is at the top of the repository |
+| Atlassian email | Private Bitbucket repositories only |
+| Access token | Private repositories only |
+| GitLab signing token | GitLab only, recommended |
 
-1. Open **Repository > Settings > Webhooks**.
-2. Set **Content type** to `application/json`.
-3. Set **Which events** to push events.
-4. Add the endpoint URL and the generated secret.
+Changing the service or server address clears the saved tokens.
 
-### GitLab
+### Access tokens
 
-1. Open **Project > Settings > Webhooks**.
-2. Set **Trigger** to **Push events**.
-3. Add the endpoint URL.
-4. Generate a signing token beginning with `whsec_`, save it in the plugin, and enter the same token in GitLab.
+| Service | Token and permission |
+|---|---|
+| GitHub | Fine-grained token with **Contents: Read-only** |
+| GitLab | Access token with `read_api` |
+| Bitbucket Cloud | Atlassian API token with `read:repository:bitbucket` |
+| Gitea | Access token with repository read access |
 
-For a basic secret-token setup, save the generated plugin secret in GitLab as the secret token.
-
-### Bitbucket Cloud
-
-1. Open **Repository settings > Webhooks**.
-2. Set the trigger to **Repository push**.
-3. Add the endpoint URL and the generated secret.
-
-### Gitea
-
-1. Open **Repository > Settings > Webhooks > Gitea**.
-2. Set **Content type** to `application/json`.
-3. Set the event to push.
-4. Add the endpoint URL and the generated secret.
-
-## Private repositories
-
-Provide an access token for private repositories.
-
-- **GitHub:** personal access token with read access to repository contents
-- **GitLab:** personal, project, or deploy token with read access to repository archives
-- **Bitbucket Cloud:** app password or repository-access token
-- **Gitea:** access token with read access to repository contents
-
-For Bitbucket Cloud private repositories, also enter the Atlassian account email in **Atlassian email**.
-
-The token can instead be supplied through WordPress configuration:
+Instead of saving the token in the database, you can add it to `wp-config.php`:
 
 ```php
-define( 'GTD_TOKEN', 'your-access-token' );
+define( 'GTD_TOKEN', 'your-token' );
 ```
 
-When `GTD_TOKEN` is defined, it takes precedence over the token saved in the admin page.
+This token is sent to whichever service is selected, so update it when you switch.
 
-## Manual deployment
+## Webhook
 
-Open **Git Deploy** and select **Deploy now**. A deploy must be completed successfully before WordPress updates the theme.
+Copy the **URL** and **Secret** from the Git Deploy page. Save your settings first.
 
-The plugin:
+| Service | Where to add it | Settings |
+|---|---|---|
+| GitHub | Repository → Settings → Webhooks | Content type `application/json`, push event |
+| GitLab | Project → Settings → Webhooks | Push events, plus a signing token or the secret token |
+| Bitbucket Cloud | Repository settings → Webhooks | Repository push |
+| Gitea | Repository → Settings → Webhooks → Gitea | Content type `application/json`, push event |
 
-1. Downloads the configured branch as a ZIP archive.
-2. Extracts it into a temporary upgrade directory.
-3. Finds `style.css` in the configured repository root or subfolder.
-4. Verifies that `style.css` contains a `Theme Name:` header.
-5. Moves the current theme to a backup location.
-6. Moves the downloaded theme into `wp-content/themes/<theme-folder>`.
-7. Restores the backup if installing the new theme fails.
+For a GitLab signing token, generate it in GitLab and save it in the plugin.
 
-Only one deploy can run at a time. The plugin status panel reports the latest deploy time and result.
+## Deploying
 
-## Security notes
+```bash
+git add .
+git commit -m "Change header"
+git push
+```
 
-- Keep the webhook secret private.
-- GitHub, Gitea, and Bitbucket webhook requests are verified with HMAC signatures.
-- GitLab requests can be verified with a signing token or the webhook secret token.
-- Deploys are accepted only for the configured repository and branch.
-- A repository is not installed unless a valid `Theme Name:` header is found in `style.css`.
-- The plugin requires the `update_themes` capability for admin actions.
-- Credentials should be stored only in the WordPress options database or through `GTD_TOKEN`.
+A commit alone does nothing until you push. Use **Deploy now** to deploy without a push.
+
+## Backup and restore
+
+The previous version of the theme is kept in `wp-content/gtd-backups/THEME-FOLDER`. Only one version is kept.
+
+To restore it, delete the theme folder in `wp-content/themes` and move the backup there.
+
+## Warnings
+
+- Each deploy replaces the whole theme folder. Changes made on the server are lost.
+- The plugin checks for a `style.css` with a `Theme Name:` header. It does not check your PHP for errors, so test on a staging site first.
+
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| `401` in the webhook log | The secret or GitLab signing token does not match. For signing tokens, also check the server clock |
+| Download failed: `HTTP 401`, `403` or `404` | Repository, branch and token permission |
+| WordPress cannot write files directly | File ownership in `wp-content` |
+| No `style.css` found | The **Subfolder in repo** setting |
+| Push ignored | Repository and branch match the settings |
+| Webhook timed out | Check the status on the Git Deploy page; the deploy may still have finished |
+
+## Limitations
+
+- Deploys themes only, not plugins.
+- Bitbucket Server / Data Center is not supported.
+
+## License
+
+Copyright (C) 2026 Aditha.
+
+GPL v2 or later. See [LICENSE](LICENSE).
